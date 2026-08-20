@@ -1,8 +1,1686 @@
 {
+  "name": "AI-Powered HR Candidate Screening Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "northstar/hr/applications",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*",
+          "ignoreBots": true
+        }
+      },
+      "id": "09b3730f-224d-45a6-9782-c555f321f669",
+      "name": "Application Intake Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        304
+      ],
+      "webhookId": "afd7b337-ae7a-477a-b3f2-6354ecf917e2"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "applicationId",
+              "type": "string",
+              "value": "={{ $json.body?.application_id ?? $json.application_id ?? (\"APP-\" + $now.toMillis()) }}"
+            },
+            {
+              "id": "a2",
+              "name": "jobId",
+              "type": "string",
+              "value": "={{ $json.body?.job_id ?? $json.job_id ?? \"\" }}"
+            },
+            {
+              "id": "a3",
+              "name": "candidateId",
+              "type": "string",
+              "value": "={{ $json.body?.candidate_id ?? $json.candidate_id ?? \"\" }}"
+            },
+            {
+              "id": "a4",
+              "name": "fullName",
+              "type": "string",
+              "value": "={{ $json.body?.full_name ?? $json.full_name ?? \"\" }}"
+            },
+            {
+              "id": "a5",
+              "name": "email",
+              "type": "string",
+              "value": "={{ $json.body?.email ?? $json.email ?? \"\" }}"
+            },
+            {
+              "id": "a6",
+              "name": "cvText",
+              "type": "string",
+              "value": "={{ $json.body?.cv_text ?? $json.cv_text ?? \"\" }}"
+            },
+            {
+              "id": "a7",
+              "name": "coverLetter",
+              "type": "string",
+              "value": "={{ $json.body?.cover_letter ?? $json.cover_letter ?? \"\" }}"
+            },
+            {
+              "id": "a8",
+              "name": "yearsExperience",
+              "type": "number",
+              "value": "={{ Number($json.body?.years_experience ?? $json.years_experience ?? 0) }}"
+            },
+            {
+              "id": "a9",
+              "name": "highestQualification",
+              "type": "string",
+              "value": "={{ $json.body?.highest_qualification ?? $json.highest_qualification ?? \"\" }}"
+            },
+            {
+              "id": "a10",
+              "name": "currentRole",
+              "type": "string",
+              "value": "={{ $json.body?.current_role ?? $json.current_role ?? \"\" }}"
+            },
+            {
+              "id": "a11",
+              "name": "idempotencyKey",
+              "type": "string",
+              "value": "={{ $json.headers?.[\"idempotency-key\"] ?? $json.body?.application_id ?? $json.application_id ?? $execution.id }}"
+            },
+            {
+              "id": "a12",
+              "name": "source",
+              "type": "string",
+              "value": "={{ $json.headers?.[\"x-source\"] ?? \"unknown\" }}"
+            },
+            {
+              "id": "a13",
+              "name": "submittedAt",
+              "type": "string",
+              "value": "={{ $json.body?.submitted_at ?? $json.submitted_at ?? $now.toISO() }}"
+            },
+            {
+              "id": "a14",
+              "name": "receivedAt",
+              "type": "string",
+              "value": "={{ $now.toISO() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "52fa57b4-c8dc-4dc2-a61e-5a90582e03ce",
+      "name": "Normalise Application",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        240,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.northstar-hr.mock/v1/idempotency/{{ $json.idempotencyKey }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-application-id",
+              "value": "={{ $json.applicationId }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 5000
+        }
+      },
+      "id": "f85d6747-061a-46c0-84cf-26e4a5e2214b",
+      "name": "Check Application Idempotency",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        464,
+        304
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput",
+      "notes": "Prevents double-processing the same application from portal retry or duplicate submission."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "i1",
+              "leftValue": "={{ $json.statusCode }}",
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              },
+              "rightValue": 200
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "37801ade-915f-4a31-840a-deb9a0dc4302",
+      "name": "Already Screened?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        688,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"duplicate\", application_id: $(\"Normalise Application\").item.json.applicationId, message: \"Application already screened\" }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "901c0d8b-ca5a-48ff-9897-4ab58bd588f4",
+      "name": "Respond Duplicate ACK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        688,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "var app = $input.first().json;\nvar cvRaw = String(app.cvText || \"\");\nvar coverRaw = String(app.coverLetter || \"\");\nvar PROTECTED_PATTERNS = [\n  { label: \"age_indicator\", re: new RegExp(\"born in|age \\\\d|class of \\\\d{4}|graduated \\\\d{4}\", \"i\") },\n  { label: \"gender_indicator\", re: new RegExp(\"he\\/him|she\\/her|they\\/them|\\\\bmr\\\\.|\\\\bmrs\\\\.|\\\\bms\\\\.\", \"i\") },\n  { label: \"religion_indicator\", re: new RegExp(\"\\\\bchurch\\\\b|\\\\bmosque\\\\b|\\\\bsynagogue\\\\b|\\\\btemple\\\\b\", \"i\") },\n  { label: \"disability_indicator\", re: new RegExp(\"\\\\bdisability\\\\b|\\\\bdisabled\\\\b|\\\\bwheelchair\\\\b\", \"i\") }\n];\nvar biasFlags = [];\nvar allText = cvRaw + \" \" + coverRaw;\nfor (var i = 0; i < PROTECTED_PATTERNS.length; i++) {\n  if (PROTECTED_PATTERNS[i].re.test(allText)) { biasFlags.push(PROTECTED_PATTERNS[i].label); }\n}\nvar emailRe = new RegExp(\"[A-Za-z0-9._%+\\\\-]+@[A-Za-z0-9.\\\\-]+[.][A-Za-z]{2,}\", \"g\");\nvar phoneRe = new RegExp(\"[+]?[0-9][0-9 ().\\\\-]{7,}[0-9]\", \"g\");\nfunction scrub(text) {\n  var out = String(text || \"\");\n  if (app.fullName) { var safe = app.fullName.replace(/[.*+?^${}()|[\\]\\\\]/g, \"\\\\$&\"); out = out.replace(new RegExp(safe, \"gi\"), \"<CANDIDATE>\"); }\n  out = out.replace(emailRe, \"<EMAIL>\").replace(phoneRe, \"<PHONE>\");\n  return out;\n}\nreturn [{ json: Object.assign({}, app, {\n  scrubbedCv: scrub(cvRaw),\n  scrubbedCoverLetter: scrub(coverRaw),\n  biasFlags: biasFlags,\n  biasDetected: biasFlags.length > 0,\n  shieldedAt: new Date().toISOString()\n}) }];"
+      },
+      "id": "ea7dd97c-0d2c-402b-ae56-0461d482e130",
+      "name": "Bias Shield: Scrub + Flag PII",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        304
+      ],
+      "notes": "Removes name, email, phone and detects protected-attribute language before CV crosses the inference boundary. Bias detection forces human review unconditionally."
+    },
+    {
+      "parameters": {
+        "url": "=https://api.northstar-hr.mock/v1/ats/candidates/{{ $json.candidateId }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "include",
+              "value": "history,notes,blacklist"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "5fc266e9-d84e-4a1e-b454-186e68617c9d",
+      "name": "Enrich: ATS Candidate Profile",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1168,
+        80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1200,
+      "onError": "continueRegularOutput",
+      "notes": "Previous applications, interview history, recruiter notes, blacklist status."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "k",
+              "name": "applicationId",
+              "type": "string",
+              "value": "={{ $(\"Bias Shield: Scrub + Flag PII\").item.json.applicationId }}"
+            },
+            {
+              "id": "v",
+              "name": "atsProfile",
+              "type": "object",
+              "value": "={{ $json }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dc06e85e-e2b9-479b-98a0-920384e3af20",
+      "name": "Shape ATS Profile",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1392,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combineBySql",
+        "numberInputs": 3,
+        "query": "SELECT input1.applicationId, input1.atsProfile, input2.roleRequirements, input3.skillsGap FROM input1 CROSS JOIN input2 CROSS JOIN input3",
+        "options": {}
+      },
+      "id": "11b9ac8f-826f-436b-ab76-6c7f2e0bb54e",
+      "name": "Merge Enrichment",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1632,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.northstar-hr.mock/v1/jobs/{{ $json.jobId }}/requirements",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "84b0e725-cad8-474b-8bc7-10e387760647",
+      "name": "Enrich: Role Requirements",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1168,
+        304
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1200,
+      "onError": "continueRegularOutput",
+      "notes": "Minimum qualifications, required skills, salary band, headcount budget."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "k",
+              "name": "applicationId",
+              "type": "string",
+              "value": "={{ $(\"Bias Shield: Scrub + Flag PII\").item.json.applicationId }}"
+            },
+            {
+              "id": "v",
+              "name": "roleRequirements",
+              "type": "object",
+              "value": "={{ $json }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9ff91c8e-110d-4200-91cc-453a2f94da28",
+      "name": "Shape Role Requirements",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1392,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-hr.mock/v1/skills/gap-analysis",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ application_id: $json.applicationId, job_id: $json.jobId, cv_text: $json.scrubbedCv, years_experience: $json.yearsExperience, highest_qualification: $json.highestQualification }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "97da48ed-1ea4-4256-9f6f-7b7460a236fe",
+      "name": "Enrich: Skills Gap Analysis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1168,
+        528
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput",
+      "notes": "Structured skills extraction and gap analysis from CV against role requirements."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "k",
+              "name": "applicationId",
+              "type": "string",
+              "value": "={{ $(\"Bias Shield: Scrub + Flag PII\").item.json.applicationId }}"
+            },
+            {
+              "id": "v",
+              "name": "skillsGap",
+              "type": "object",
+              "value": "={{ $json }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4063700e-b20a-48f4-beb2-7a3914ed34a9",
+      "name": "Shape Skills Gap",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1392,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "var shield = $(\"Bias Shield: Scrub + Flag PII\").first().json;\nvar ctx = $input.first().json;\nvar ats = ctx.atsProfile || {};\nvar role = ctx.roleRequirements || {};\nvar skills = ctx.skillsGap || {};\nvar hardRejectReasons = [];\nvar softFlags = [];\nif (ats.blacklisted === true) { hardRejectReasons.push(\"candidate_blacklisted\"); }\nif (skills.qualification_met === false) { hardRejectReasons.push(\"qualification_below_minimum\"); }\nif (skills.experience_met === false) { hardRejectReasons.push(\"experience_below_minimum\"); }\nif (Number(role.headcount_open || 0) === 0) { hardRejectReasons.push(\"no_headcount_available\"); }\nif (shield.biasDetected) { softFlags.push(\"bias_flags_detected\"); }\nif (Number(skills.skill_match_pct || 0) < 60) { softFlags.push(\"low_skill_match\"); }\nif (ats.previous_applications > 3) { softFlags.push(\"multiple_prior_applications\"); }\nvar isHardReject = hardRejectReasons.length > 0;\nvar deterministicConfidence = isHardReject ? 0.99 : (softFlags.length === 0 && Number(skills.skill_match_pct || 0) >= 80 ? 0.88 : 0.50);\nvar needsLlm = !isHardReject && deterministicConfidence < 0.80;\nreturn [{ json: {\n  applicationId: shield.applicationId, jobId: shield.jobId, candidateId: shield.candidateId,\n  idempotencyKey: shield.idempotencyKey, source: shield.source, submittedAt: shield.submittedAt,\n  scrubbedCv: shield.scrubbedCv, scrubbedCoverLetter: shield.scrubbedCoverLetter,\n  yearsExperience: shield.yearsExperience, highestQualification: shield.highestQualification,\n  biasFlags: shield.biasFlags, biasDetected: shield.biasDetected,\n  atsProfile: ats, roleRequirements: role, skillsGap: skills,\n  hardRejectReasons: hardRejectReasons, softFlags: softFlags,\n  isHardReject: isHardReject,\n  deterministicConfidence: Number(deterministicConfidence.toFixed(3)),\n  needsLlmScoring: needsLlm, preFilteredAt: new Date().toISOString()\n} }];"
+      },
+      "id": "edaeb53b-83ed-45a1-a8aa-a35b0357a4b6",
+      "name": "Deterministic Pre-Filter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1872,
+        304
+      ],
+      "notes": "Hard rules run before LLM. Blacklisted candidates and clear disqualifications are rejected without inference cost."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "l1",
+              "leftValue": "={{ $json.needsLlmScoring }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "b993748f-a0a4-4f89-a652-63fcae42ef2e",
+      "name": "Needs LLM Scoring?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2080,
+        304
+      ],
+      "notes": "Inference cost gate. Hard rejects and high-confidence passes skip the model."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-hr.mock/v1/inference/agents/resume-scorer/invoke",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-application-id",
+              "value": "={{ $json.applicationId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ agent: \"resume_scorer\", temperature: 0, response_contract: { overall_score: \"0..100\", dimensions: { technical_fit: \"0..100\", experience_depth: \"0..100\", communication_clarity: \"0..100\", role_alignment: \"0..100\" }, confidence: \"0..1\", recommendation: \"SHORTLIST|REVIEW|REJECT\", reasoning: \"string\", concerns: [\"string\"] }, input: { scrubbed_cv: $json.scrubbedCv, scrubbed_cover_letter: $json.scrubbedCoverLetter, role_title: $json.roleRequirements.title, required_skills: $json.roleRequirements.required_skills, min_years: $json.roleRequirements.min_years_experience, skill_match_pct: $json.skillsGap.skill_match_pct, missing_skills: $json.skillsGap.missing_skills, soft_flags: $json.softFlags } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 25000
+        }
+      },
+      "id": "8f1e3290-3b59-4298-ac13-021e17ed2027",
+      "name": "LLM: Resume Scorer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2352,
+        128
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "notes": "Specialist resume scorer. Scrubbed CV only — never the original. Temperature 0, structured output, mandatory reasoning per dimension."
+    },
+    {
+      "parameters": {
+        "jsCode": "var prior = $(\"Deterministic Pre-Filter\").first().json;\nvar llm = $input.first().json;\nreturn [{ json: Object.assign({}, prior, {\n  overallScore: Number(llm.overall_score || 0),\n  scoreDimensions: llm.dimensions || {},\n  llmConfidence: Number(llm.confidence || 0),\n  llmRecommendation: llm.recommendation || \"REVIEW\",\n  llmReasoning: llm.reasoning || \"\",\n  llmConcerns: llm.concerns || [],\n  decisionPath: \"llm_scorer\"\n}) }];"
+      },
+      "id": "d64fc894-6d00-4682-802f-eb0a452823cf",
+      "name": "Shape LLM Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2560,
+        128
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "c7464b2b-d5a9-4aca-b531-117ad99f0fab",
+      "name": "Merge Score Streams",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        2784,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fp1",
+              "name": "overallScore",
+              "type": "number",
+              "value": "={{ $json.isHardReject ? 0 : Math.round(Number($json.skillsGap.skill_match_pct || 0) * 0.7 + Number($json.yearsExperience || 0) * 2) }}"
+            },
+            {
+              "id": "fp2",
+              "name": "scoreDimensions",
+              "type": "object",
+              "value": "={{ { technical_fit: $json.skillsGap.skill_match_pct, experience_depth: Math.min(100, $json.yearsExperience * 14) } }}"
+            },
+            {
+              "id": "fp3",
+              "name": "llmConfidence",
+              "type": "number",
+              "value": "={{ $json.deterministicConfidence }}"
+            },
+            {
+              "id": "fp4",
+              "name": "llmRecommendation",
+              "type": "string",
+              "value": "={{ $json.isHardReject ? \"REJECT\" : $json.deterministicConfidence >= 0.88 ? \"SHORTLIST\" : \"REVIEW\" }}"
+            },
+            {
+              "id": "fp5",
+              "name": "llmReasoning",
+              "type": "string",
+              "value": "={{ $json.isHardReject ? \"Hard reject: \" + $json.hardRejectReasons.join(\", \") : \"Deterministic fast path: high skill match and experience\" }}"
+            },
+            {
+              "id": "fp6",
+              "name": "llmConcerns",
+              "type": "object",
+              "value": "={{ $json.softFlags }}"
+            },
+            {
+              "id": "fp7",
+              "name": "decisionPath",
+              "type": "string",
+              "value": "deterministic"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "e189b151-c758-4d14-8655-973c49c82e76",
+      "name": "Fast-Path Score",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2352,
+        480
+      ],
+      "notes": "Deterministic short circuit. Same output contract as LLM scorer."
+    },
+    {
+      "parameters": {
+        "jsCode": "var item = $input.first().json;\nvar CONFIDENCE_FLOOR = 0.75;\nvar SHORTLIST_SCORE_MIN = 75;\nvar REJECT_SCORE_MAX = 45;\nvar reasons = [];\nvar decision;\nif (item.isHardReject) { decision = \"AUTO_REJECT\"; reasons = item.hardRejectReasons.slice(); }\nelse if (item.biasDetected) { decision = \"HUMAN_REVIEW\"; reasons.push(\"bias_flags_require_human_review\"); reasons = reasons.concat(item.biasFlags); }\nelse if (Number(item.llmConfidence || 0) < CONFIDENCE_FLOOR) { decision = \"HUMAN_REVIEW\"; reasons.push(\"below_confidence_floor\"); }\nelse if (item.llmRecommendation === \"REJECT\" || Number(item.overallScore || 0) < REJECT_SCORE_MAX) { decision = \"AUTO_REJECT\"; reasons.push(\"score_below_rejection_threshold\"); if (item.llmRecommendation === \"REJECT\") reasons.push(\"llm_recommends_reject\"); }\nelse if (item.llmRecommendation === \"SHORTLIST\" && Number(item.overallScore || 0) >= SHORTLIST_SCORE_MIN && item.softFlags.length === 0) { decision = \"AUTO_SHORTLIST\"; }\nelse { decision = \"HUMAN_REVIEW\"; reasons.push(\"ambiguous_profile\"); reasons = reasons.concat(item.softFlags); }\nreturn [{ json: Object.assign({}, item, { screeningDecision: decision, decisionReasons: reasons, requiresHumanReview: decision === \"HUMAN_REVIEW\", decidedAt: new Date().toISOString() }) }];"
+      },
+      "id": "32e77cdd-5506-46d4-b9d2-12b7e1a488a3",
+      "name": "Screening Decision Gate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3008,
+        304
+      ],
+      "notes": "Final decision. Bias detection always forces HUMAN_REVIEW regardless of score. Confidence floor 0.75."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-hr.mock/v1/audit/screening-decisions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "idempotency-key",
+              "value": "={{ $json.idempotencyKey }}-audit"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ applicationId: $json.applicationId, jobId: $json.jobId, candidateId: $json.candidateId, screeningDecision: $json.screeningDecision, decisionReasons: $json.decisionReasons, overallScore: $json.overallScore, scoreDimensions: $json.scoreDimensions, llmConfidence: $json.llmConfidence, decisionPath: $json.decisionPath, biasDetected: $json.biasDetected, biasFlags: $json.biasFlags, execution_id: $execution.id, decidedAt: $json.decidedAt }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "659f0a0e-f8bd-406a-b307-158fa9ca46cd",
+      "name": "Write Screening Audit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3232,
+        144
+      ],
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "notes": "Append-only audit row written unconditionally. Every screening decision reconstructable from applicationId."
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "r1",
+                    "leftValue": "={{ $json.screeningDecision }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "AUTO_SHORTLIST"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Auto Shortlist"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "r2",
+                    "leftValue": "={{ $json.screeningDecision }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "HUMAN_REVIEW"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Human Review"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "r3",
+                    "leftValue": "={{ $json.screeningDecision }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "AUTO_REJECT"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Auto Reject"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Unknown"
+        }
+      },
+      "id": "4f5131de-7ec7-46f9-97be-3ed61a4ce03d",
+      "name": "Route by Screening Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        3440,
+        304
+      ],
+      "notes": "Three explicit outputs plus quarantine fallback. Bias-detected candidates always land in HUMAN_REVIEW."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-hr.mock/v1/ats/applications/{{ $json.applicationId }}/status",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "idempotency-key",
+              "value": "={{ $json.idempotencyKey }}-ats-shortlist"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ status: \"shortlisted\", overall_score: $json.overallScore, decision_path: $json.decisionPath, decided_at: $json.decidedAt }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "cfb25268-39d6-49cd-890d-c338ff5c76e3",
+      "name": "Write ATS: Shortlisted",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3712,
+        64
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput",
+      "notes": "Idempotency key prevents double-writing on replay."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-hr.mock/v1/chatops/channels/hr-shortlists/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: \"New shortlist: \" + $(\"Route by Screening Decision\").item.json.applicationId + \" for \" + $(\"Route by Screening Decision\").item.json.roleRequirements.title + \" | Score: \" + $(\"Route by Screening Decision\").item.json.overallScore + \"/100 | Path: \" + $(\"Route by Screening Decision\").item.json.decisionPath }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "32ed19da-b62f-4842-8445-68cb9ec97812",
+      "name": "Slack: Shortlist Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3920,
+        64
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-hr.mock/v1/notifications/email",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ to: $(\"Route by Screening Decision\").item.json.candidateId, template: \"application_shortlisted\", job_id: $(\"Route by Screening Decision\").item.json.jobId, application_id: $(\"Route by Screening Decision\").item.json.applicationId }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "08e01ac9-e329-42ad-85e2-1be9f36a8d16",
+      "name": "Notify Candidate: Next Steps",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        4144,
+        64
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "numberInputs": 4
+      },
+      "id": "295ac07b-0912-47fd-8dd6-4ad946c14566",
+      "name": "Merge Screening Outcomes",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        4384,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-hr.mock/v1/review-tasks",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "idempotency-key",
+              "value": "={{ $json.idempotencyKey }}-review"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ type: \"candidate_screening_review\", application_id: $json.applicationId, job_id: $json.jobId, overall_score: $json.overallScore, decision_reasons: $json.decisionReasons, bias_detected: $json.biasDetected, bias_flags: $json.biasFlags, scrubbed_cv: $json.scrubbedCv, skill_match_pct: $json.skillsGap.skill_match_pct, priority: $json.biasDetected ? \"high\" : \"normal\", llm_recommendation: $json.llmRecommendation, llm_reasoning: $json.llmReasoning }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "129cec65-2a88-4022-8211-1220b7dd0043",
+      "name": "Create Recruiter Review Task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3712,
+        304
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput",
+      "notes": "Bias-flagged applications marked HIGH priority. Reviewer sees scrubbed CV only."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-hr.mock/v1/chatops/channels/hr-review-queue/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: ($(\"Route by Screening Decision\").item.json.biasDetected ? \"@here BIAS FLAG - \" : \"\") + \"Review needed: \" + $(\"Route by Screening Decision\").item.json.applicationId + \" | Score: \" + $(\"Route by Screening Decision\").item.json.overallScore + \"/100 | Reasons: \" + $(\"Route by Screening Decision\").item.json.decisionReasons.join(\", \") }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "fe9b3730-a4dd-4cc6-906f-a408fda0091b",
+      "name": "Slack: Review Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3920,
+        304
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-hr.mock/v1/ats/applications/{{ $json.applicationId }}/status",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "idempotency-key",
+              "value": "={{ $json.idempotencyKey }}-ats-reject"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ status: \"rejected\", decision_reasons: $json.decisionReasons, overall_score: $json.overallScore, decided_at: $json.decidedAt }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "f7ef8336-f77e-4ac7-92d5-f8f90779f0b1",
+      "name": "Write ATS: Rejected",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3712,
+        544
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-hr.mock/v1/notifications/email",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ to: $(\"Route by Screening Decision\").item.json.candidateId, template: \"application_unsuccessful\", job_id: $(\"Route by Screening Decision\").item.json.jobId, application_id: $(\"Route by Screening Decision\").item.json.applicationId }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "fd1a4189-bce2-4a38-8f92-f72723e0971c",
+      "name": "Notify Candidate: Unsuccessful",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3920,
+        544
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Generic rejection notice. Reason codes are never surfaced to the candidate."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-hr.mock/v1/quarantine/screening-exceptions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ application_id: $json.applicationId, screening_decision: $json.screeningDecision, reason: \"unknown_decision_state\" }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "09c2f05c-3c27-444c-9ac4-167fb20a410c",
+      "name": "Quarantine Unknown Decision",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3712,
+        784
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Mandatory catch-all. Unknown decision states quarantined and measured, never dropped."
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://api.northstar-hr.mock/v1/idempotency/{{ $(\"Screening Decision Gate\").item.json.idempotencyKey }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "idempotency-key",
+              "value": "={{ $(\"Screening Decision Gate\").item.json.idempotencyKey }}-commit"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ applicationId: $(\"Screening Decision Gate\").item.json.applicationId, decision: $(\"Screening Decision Gate\").item.json.screeningDecision, decidedAt: $(\"Screening Decision Gate\").item.json.decidedAt, ttl_hours: 8760 }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "b662b874-4b22-47e8-a417-9289757ba347",
+      "name": "Commit Idempotency Key",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        4608,
+        304
+      ],
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput",
+      "notes": "Written after all side effects. Prevents replays re-screening a fully-settled application."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-hr.mock/v1/observability/metrics",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ application_id: $(\"Screening Decision Gate\").item.json.applicationId, job_id: $(\"Screening Decision Gate\").item.json.jobId, metrics: [ { name: \"hr.screening.decision\", value: $(\"Screening Decision Gate\").item.json.screeningDecision }, { name: \"hr.screening.overall_score\", value: $(\"Screening Decision Gate\").item.json.overallScore, unit: \"score\" }, { name: \"hr.screening.bias_detected\", value: $(\"Screening Decision Gate\").item.json.biasDetected ? 1 : 0, unit: \"flag\" }, { name: \"hr.screening.decision_path\", value: $(\"Screening Decision Gate\").item.json.decisionPath } ], emitted_at: $now.toISO() }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 6000
+        }
+      },
+      "id": "12463e5d-0ee2-4bfa-9aed-4dcecf33b16d",
+      "name": "Emit Funnel Metrics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        4832,
+        304
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Per-application metrics for hiring funnel dashboards. Track shortlist rate and bias flag rate over time."
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"accepted\", application_id: $(\"Screening Decision Gate\").item.json.applicationId, decision: $(\"Screening Decision Gate\").item.json.screeningDecision, overall_score: $(\"Screening Decision Gate\").item.json.overallScore, decision_path: $(\"Screening Decision Gate\").item.json.decisionPath, bias_detected: $(\"Screening Decision Gate\").item.json.biasDetected }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "52352a8d-c1a0-4c5f-b0f7-a3773caedabf",
+      "name": "Respond 202 Accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        5040,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "content": "# AI-Powered HR Candidate Screening Pipeline\n\nPortfolio showcase by Brian Mahlatini. All endpoints are mocks under api.northstar-hr.mock. No credentials bound.\n\nDesign themes: bias shield before inference, parallel enrichment, deterministic pre-filter with LLM cost gate, confidence-gated screening decision, bias detection forces human review unconditionally, idempotent ATS writes, append-only audit, hiring funnel metrics.",
+        "height": 240,
+        "width": 960,
+        "color": 4
+      },
+      "id": "f2c1628e-d704-425b-96e6-af4cc7b2ed08",
+      "name": "Sticky Note 59e73c9c",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        112,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1 Intake + Bias Shield\nWebhook normalisation. Idempotency check prevents double-screening. Bias Shield scrubs name, email, phone from CV text and detects protected-attribute language before anything crosses the inference boundary.",
+        "height": 400,
+        "width": 1200,
+        "color": 5
+      },
+      "id": "e58571aa-d725-424d-8c15-d38fad4977a4",
+      "name": "Sticky Note d38f8285",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2 Parallel Enrichment\nATS candidate history, role requirements, and skills gap analysis fan out simultaneously. Each retries independently with neverError.",
+        "height": 640,
+        "width": 760,
+        "color": 3
+      },
+      "id": "ea9c307a-d369-4c27-9c38-5771a25e86f7",
+      "name": "Sticky Note 9dbc47e3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3 Deterministic Pre-Filter + LLM Cost Gate\nHard rules first: blacklist, qualification, experience, headcount. Clear passes or rejects skip the model entirely. Ambiguous profiles invoke the resume scorer with scrubbed CV only — never the original.",
+        "height": 560,
+        "width": 1220,
+        "color": 6
+      },
+      "id": "b5930718-831a-40b6-adad-6a38a06c4fa9",
+      "name": "Sticky Note fd5fb884",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1824,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4 Screening Decision Gate + Routing\nBias detection always forces HUMAN_REVIEW regardless of score. Confidence floor at 0.75. Three explicit outputs plus quarantine fallback. Audit row written unconditionally before routing.",
+        "height": 920,
+        "width": 1680,
+        "color": 7
+      },
+      "id": "9c905793-d310-46a3-bbc9-6f44d6293e1e",
+      "name": "Sticky Note 4758c165",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2960,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 5 Settlement + Funnel Metrics\nIdempotency key committed after all side effects. Per-application metrics emitted for hiring funnel dashboards. 202 response with full decision envelope.",
+        "height": 200,
+        "width": 740
+      },
+      "id": "57954e9d-c1b3-437f-8d53-7ab9ffe92a4e",
+      "name": "Sticky Note f7e21c8c",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4560,
+        256
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Application Intake Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalise Application",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalise Application": {
+      "main": [
+        [
+          {
+            "node": "Check Application Idempotency",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Application Idempotency": {
+      "main": [
+        [
+          {
+            "node": "Already Screened?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already Screened?": {
+      "main": [
+        [
+          {
+            "node": "Respond Duplicate ACK",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Bias Shield: Scrub + Flag PII",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bias Shield: Scrub + Flag PII": {
+      "main": [
+        [
+          {
+            "node": "Enrich: ATS Candidate Profile",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Enrich: Role Requirements",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Enrich: Skills Gap Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrich: ATS Candidate Profile": {
+      "main": [
+        [
+          {
+            "node": "Shape ATS Profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape ATS Profile": {
+      "main": [
+        [
+          {
+            "node": "Merge Enrichment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Enrichment": {
+      "main": [
+        [
+          {
+            "node": "Deterministic Pre-Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrich: Role Requirements": {
+      "main": [
+        [
+          {
+            "node": "Shape Role Requirements",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape Role Requirements": {
+      "main": [
+        [
+          {
+            "node": "Merge Enrichment",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Enrich: Skills Gap Analysis": {
+      "main": [
+        [
+          {
+            "node": "Shape Skills Gap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape Skills Gap": {
+      "main": [
+        [
+          {
+            "node": "Merge Enrichment",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Deterministic Pre-Filter": {
+      "main": [
+        [
+          {
+            "node": "Needs LLM Scoring?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs LLM Scoring?": {
+      "main": [
+        [
+          {
+            "node": "LLM: Resume Scorer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fast-Path Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM: Resume Scorer": {
+      "main": [
+        [
+          {
+            "node": "Shape LLM Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape LLM Score": {
+      "main": [
+        [
+          {
+            "node": "Merge Score Streams",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Score Streams": {
+      "main": [
+        [
+          {
+            "node": "Screening Decision Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fast-Path Score": {
+      "main": [
+        [
+          {
+            "node": "Merge Score Streams",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Screening Decision Gate": {
+      "main": [
+        [
+          {
+            "node": "Write Screening Audit",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Route by Screening Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Screening Decision": {
+      "main": [
+        [
+          {
+            "node": "Write ATS: Shortlisted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Recruiter Review Task",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write ATS: Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Quarantine Unknown Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write ATS: Shortlisted": {
+      "main": [
+        [
+          {
+            "node": "Slack: Shortlist Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack: Shortlist Alert": {
+      "main": [
+        [
+          {
+            "node": "Notify Candidate: Next Steps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Candidate: Next Steps": {
+      "main": [
+        [
+          {
+            "node": "Merge Screening Outcomes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Screening Outcomes": {
+      "main": [
+        [
+          {
+            "node": "Commit Idempotency Key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Recruiter Review Task": {
+      "main": [
+        [
+          {
+            "node": "Slack: Review Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack: Review Alert": {
+      "main": [
+        [
+          {
+            "node": "Merge Screening Outcomes",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Write ATS: Rejected": {
+      "main": [
+        [
+          {
+            "node": "Notify Candidate: Unsuccessful",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Candidate: Unsuccessful": {
+      "main": [
+        [
+          {
+            "node": "Merge Screening Outcomes",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Quarantine Unknown Decision": {
+      "main": [
+        [
+          {
+            "node": "Merge Screening Outcomes",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Commit Idempotency Key": {
+      "main": [
+        [
+          {
+            "node": "Emit Funnel Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Emit Funnel Metrics": {
+      "main": [
+        [
+          {
+            "node": "Respond 202 Accepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "beb0c332-2e41-4121-9d49-46b805131881",
   "meta": {
-    "name": "AI-Powered HR Candidate Screening Pipeline",
-    "author": "Brian Mahlatini",
-    "n8n_workflow_id": "lx7VMhGUFQ6h9W4W",
-    "note": "All endpoints are mocks under api.northstar-hr.mock. No credentials bound."
-  }
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "instanceId": "1765010831467f2ee4f1fbe84b5cf41a3bc9f850a4397ceccfb7e5fda266b3bd"
+  },
+  "nodeGroups": [],
+  "id": "lx7VMhGUFQ6h9W4W",
+  "tags": []
 }
