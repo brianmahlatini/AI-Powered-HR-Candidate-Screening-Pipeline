@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "AI-Powered HR Candidate Screening Pipeline",
+    "author": "Brian Mahlatini",
+    "n8n_workflow_id": "lx7VMhGUFQ6h9W4W",
+    "note": "All endpoints are mocks under api.northstar-hr.mock. No credentials bound."
+  }
+}
