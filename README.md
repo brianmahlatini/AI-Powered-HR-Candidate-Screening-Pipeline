@@ -1,5 +1,7 @@
 # AI-Powered HR Candidate Screening Pipeline
 
+> **📌 Portfolio version:** this project is a portfolio version of the kind of system I build for companies. Client data is confidential and can't be shared publicly, so it is built on non-confidential data that mirrors a real business scenario — the data used is described in this README.
+
 An n8n candidate screening pipeline that scrubs protected-attribute language from CVs before inference, enriches in parallel across three services, scores candidates deterministically before touching an LLM, and routes every application to a confidence-gated decision — with bias detection forcing human review unconditionally, idempotent ATS writes, and per-run hiring funnel metrics.
 
 Demo build. All endpoints are mocks under `api.northstar-hr.mock`. No credentials are bound — import and run end to end without touching a live system.
